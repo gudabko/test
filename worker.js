@@ -21,7 +21,12 @@ export default {
  const check=await verify.json();
  if(!check.success||!['demoweb.demokodika.party','gudabko.github.io','test.igor-gudaba.workers.dev'].includes(check.hostname)||check.action!=='contact') return json({error:'Verification failed'},403);
  const result=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({from:env.CONTACT_FROM||'Web <kontakt@demoweb.demokodika.party>',to:[env.CONTACT_TO],reply_to:email,subject:'Web: '+subject,text:'Meno: '+name+'\nE-mail: '+email+'\n\n'+message})});
- if(!result.ok) return json({error:'Email delivery failed'},502);
+ if(!result.ok) {
+ const detail=await result.json().catch(()=>({}));
+ const code=typeof detail.name==='string'&&/^[a-z0-9_]{1,80}$/.test(detail.name)?detail.name:'unknown_error';
+ console.error('Resend rejected email',{status:result.status,code,message:typeof detail.message==='string'?detail.message.slice(0,500):''});
+ return json({error:'Email delivery failed (Resend HTTP '+result.status+', '+code+')'},502);
+ }
  return json({ok:true});
  } catch {return json({error:'Request failed'},400);}
  }
