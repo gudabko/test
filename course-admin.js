@@ -26,7 +26,17 @@ export async function courseAdmin(request,env,reply,layout){
  const raw=await request.text();if(raw.length>30000)return reply('Príliš veľká požiadavka.',413);
  const f=new URLSearchParams(raw),get=k=>(f.get(k)||'').trim();
  const supplied=get('csrf');
- if(!/^[a-f0-9]{64}$/.test(supplied)||!crypto.subtle.timingSafeEqual(new TextEncoder().encode(supplied),new TextEncoder().encode(csrf)))return reply('Neplatné bezpečnostné overenie. Obnovte formulár a skúste znova.',403);
+ const retry=path==='/admin/courses/save'?(uuid(get('id'))?'/admin/courses/edit?id='+encodeURIComponent(get('id')):'/admin/courses/new'):path==='/admin/courses/delete'?'/admin/courses/delete?id='+encodeURIComponent(get('id')):'/admin/registrations/cancel?id='+encodeURIComponent(get('id'));
+ const csrfFailure=reason=>{
+ console.warn('Admin CSRF rejected',{reason,path,originState:origin===url.origin?'same':origin==='null'?'null':origin?'other':'missing',fetchSite:site||'missing'});
+ return render('Bezpečnostné overenie', '<p>'+ (reason==='missing'?'Formulár neobsahuje bezpečnostný token. Pravdepodobne bol otvorený pred aktualizáciou.':'Bezpečnostný token nesúhlasí. Otvorte nový formulár.')+'</p><p><a class="btn" href="'+e(retry)+'">Otvoriť nový formulár</a></p>',403);
+ };
+ if(!supplied)return csrfFailure('missing');
+ if(!/^[a-f0-9]{64}$/.test(supplied))return csrfFailure('invalid-format');
+ const enc=new TextEncoder();
+ const key=await crypto.subtle.importKey('raw',enc.encode(env.ADMIN_PASSWORD),{name:'HMAC',hash:'SHA-256'},false,['verify']);
+ const signature=Uint8Array.from(supplied.match(/.{2}/g),h=>parseInt(h,16));
+ if(!await crypto.subtle.verify('HMAC',key,signature,enc.encode('studio-admin-csrf-v1:'+url.origin)))return csrfFailure('mismatch');
  if(path==='/admin/courses/save'){
  const id=get('id')||crypto.randomUUID(),title=get('title'),slug=get('slug'),description=get('description'),image=get('image_url'),location=get('location'),price=get('price'),capacity=Number(get('capacity')),status=get('status');
  if(!uuid(id)||!title||title.length>150||/[\r\n]/.test(title)||!location||location.length>250||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)||slug.length>100||description.length>10000||image.length>2000||(image&&!safeImage(image))||!/^\d{1,8}(?:\.\d{1,2})?$/.test(price)||!Number.isInteger(capacity)||capacity<1||capacity>100000||!Object.hasOwn(states,status))return render('Neplatné údaje','<p>Skontrolujte vyplnené polia. <a href="/admin/courses">Späť</a></p>',400);
