@@ -1,10 +1,18 @@
 import { neon } from '@neondatabase/serverless';
 import { handleAdmin } from './admin.js';
+import { handleCourses } from './courses.js';
 
 export default {
  async fetch(request, env) {
  const requestPath=new URL(request.url).pathname;
  if(requestPath==='/admin'||requestPath.startsWith('/admin/')) return handleAdmin(request,env);
+ if(requestPath==='/kurzy'||requestPath.startsWith('/kurzy/')||requestPath==='/api/courses'||requestPath.startsWith('/api/courses/')||requestPath==='/api/registrations'){
+ const response=await handleCourses(request,env);
+ if(requestPath==='/api/courses'&&request.headers.get('Origin')==='https://gudabko.github.io'){
+ const headers=new Headers(response.headers);headers.set('Access-Control-Allow-Origin','https://gudabko.github.io');headers.set('Vary','Origin');return new Response(response.body,{status:response.status,headers});
+ }
+ return response;
+ }
  const origin=request.headers.get('Origin');
  const allowed=['https://demoweb.demokodika.party','https://gudabko.github.io','https://test.igor-gudaba.workers.dev'];
  const cors={'Vary':'Origin','Access-Control-Allow-Methods':'POST, GET, OPTIONS','Access-Control-Allow-Headers':'Content-Type','Cache-Control':'no-store'};
