@@ -4,6 +4,14 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@neondatabase/serverless": "^1.2.0"
+    "@neondatabase/serverless": "^1.2.0",
+    "pg": "^8.16.0"
+  },
+  "scripts": {
+    "migrate": "node migrate.js",
+    "deploy": "npm run migrate && wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
   }
 }
