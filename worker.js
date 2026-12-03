@@ -17,8 +17,13 @@ export default {
  try {
  const raw=await request.text(); if(raw.length>16000) return json({error:'Too large'},413);
  const data=JSON.parse(raw);
- const {name,email,subject,message,token}=data;
- if(![name,email,subject,message,token].every(v=>typeof v==='string'&&v.trim())||name.length>100||email.length>254||subject.length>150||message.length>5000||token.length>2048||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||/[\r\n]/.test(subject)) return json({error:'Invalid fields'},400);
+ const {email,subject,message,token}=data;
+ const legacy=typeof data.name==='string'?data.name.trim().replace(/\s+/g,' '):'';
+ const oldClient=data.first_name===undefined&&data.last_name===undefined&&legacy.length>0;
+ const firstName=oldClient?legacy.split(' ')[0]:data.first_name;
+ const lastName=oldClient?legacy.split(' ').slice(1).join(' '):data.last_name;
+ if(![firstName,email,subject,message,token].every(v=>typeof v==='string'&&v.trim())||typeof lastName!=='string'||(!oldClient&&!lastName.trim())||firstName.length>100||lastName.length>150||email.length>254||subject.length>150||message.length>5000||token.length>2048||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||/[\r\n]/.test(subject)) return json({error:'Invalid fields'},400);
+ const name=[firstName.trim(),lastName.trim()].filter(Boolean).join(' ');
  const verify=await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify',{method:'POST',body:new URLSearchParams({secret:env.TURNSTILE_SECRET_KEY,response:token,remoteip:request.headers.get('CF-Connecting-IP')||''})});
  const check=await verify.json();
  if(!check.success||!['demoweb.demokodika.party','gudabko.github.io','test.igor-gudaba.workers.dev'].includes(check.hostname)||check.action!=='contact') return json({error:'Verification failed'},403);
@@ -26,7 +31,7 @@ export default {
  let sql;
  try {
  sql=neon(env.DATABASE_URL_POOLED||env.DATABASE_URL);
- await sql.query('INSERT INTO public.contact_submissions (id,name,email,subject,message) VALUES ($1,$2,$3,$4,$5)',[id,name.trim(),email.trim(),subject.trim(),message.trim()]);
+ await sql.query('INSERT INTO public.contact_submissions (id,name,first_name,last_name,email,subject,message) VALUES ($1,$2,$3,$4,$5,$6,$7)',[id,name,firstName.trim(),lastName.trim()||null,email.trim(),subject.trim(),message.trim()]);
  } catch(error) {
  console.error('Neon insert failed',{code:error.code||'unknown'});
  return json({error:'Database save failed'},503);
@@ -34,7 +39,7 @@ export default {
  let emailStatus='failed', resendId=null, emailError='Email configuration missing';
  if(env.RESEND_API_KEY&&env.CONTACT_TO){
  try {
- const result=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({from:env.CONTACT_FROM||'Web <kontakt@demoweb.demokodika.party>',to:[env.CONTACT_TO],reply_to:email.trim(),subject:'Web: '+subject.trim(),text:'Meno: '+name+'\nE-mail: '+email+'\n\n'+message})});
+ const result=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({from:env.CONTACT_FROM||'Web <kontakt@demoweb.demokodika.party>',to:[env.CONTACT_TO],reply_to:email.trim(),subject:'Web: '+subject.trim(),text:'Krstné meno: '+firstName.trim()+'\nPriezvisko: '+lastName.trim()+'\nE-mail: '+email+'\n\n'+message})});
  const detail=await result.json().catch(()=>({}));
  if(result.ok){emailStatus='accepted';resendId=typeof detail.id==='string'?detail.id:null;emailError=null;}
  else {emailError='Resend HTTP '+result.status;console.error('Resend rejected email',{status:result.status});}
