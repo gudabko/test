@@ -1,7 +1,10 @@
 import { neon } from '@neondatabase/serverless';
+import { handleAdmin } from './admin.js';
 
 export default {
  async fetch(request, env) {
+ const requestPath=new URL(request.url).pathname;
+ if(requestPath==='/admin'||requestPath.startsWith('/admin/')) return handleAdmin(request,env);
  const origin=request.headers.get('Origin');
  const allowed=['https://demoweb.demokodika.party','https://gudabko.github.io','https://test.igor-gudaba.workers.dev'];
  const cors={'Vary':'Origin','Access-Control-Allow-Methods':'POST, GET, OPTIONS','Access-Control-Allow-Headers':'Content-Type','Cache-Control':'no-store'};
