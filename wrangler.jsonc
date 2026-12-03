@@ -8,7 +8,9 @@
     "run_worker_first": [
       "/api/*",
       "/admin",
-      "/admin/*"
+      "/admin/*",
+      "/kurzy",
+      "/kurzy/*"
     ]
   },
   "keep_vars": true
