@@ -4,18 +4,29 @@ const field=(label,name,value='',type='text',extra='')=>'<label>'+label+'<input 
 const localDate=v=>{if(!v)return '';const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Bratislava',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(v));const o=Object.fromEntries(p.map(x=>[x.type,x.value]));return o.year+'-'+o.month+'-'+o.day+'T'+o.hour+':'+o.minute;};
 async function dateValue(sql,v){if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v))throw Error('date');const [r]=await sql.query("SELECT ($1::timestamp AT TIME ZONE 'Europe/Bratislava') AS value",[v]);return r.value;}
 const hidden=(n,v)=>'<input type="hidden" name="'+n+'" value="'+e(v)+'">';
-const form=(action,body)=>'<form method="post" action="'+action+'">'+body+'</form>';
+async function csrfToken(password,origin){
+ const enc=new TextEncoder();
+ const key=await crypto.subtle.importKey('raw',enc.encode(password),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+ const bytes=await crypto.subtle.sign('HMAC',key,enc.encode('studio-admin-csrf-v1:'+origin));
+ return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
+}
 const csvCell=v=>{let s=String(v??'');if(/^[\s]*[=+@-]|^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
 export async function courseAdmin(request,env,reply,layout){
  const url=new URL(request.url),path=url.pathname.replace(/\/$/,'');
  const sql=db(env);
+ const csrf=await csrfToken(env.ADMIN_PASSWORD,url.origin);
+ const form=(action,body)=>'<form method="post" action="'+action+'">'+hidden('csrf',csrf)+body+'</form>';
  const render=(title,body,status=200)=>reply(layout(title,body,path),status);
  const redirect=path=>reply(null,303,{Location:path});
  try{
  if(request.method==='POST'){
- if(request.headers.get('Origin')!==url.origin||!request.headers.get('Content-Type')?.startsWith('application/x-www-form-urlencoded'))return reply('Zakázaná požiadavka.',403);
+ const origin=request.headers.get('Origin');
+ const site=request.headers.get('Sec-Fetch-Site');
+ if((origin&&origin!=='null'&&origin!==url.origin)||(site&&site!=='same-origin'&&site!=='none')||!request.headers.get('Content-Type')?.startsWith('application/x-www-form-urlencoded'))return reply('Zakázaná požiadavka (pôvod).',403);
  const raw=await request.text();if(raw.length>30000)return reply('Príliš veľká požiadavka.',413);
  const f=new URLSearchParams(raw),get=k=>(f.get(k)||'').trim();
+ const supplied=get('csrf');
+ if(!/^[a-f0-9]{64}$/.test(supplied)||!crypto.subtle.timingSafeEqual(new TextEncoder().encode(supplied),new TextEncoder().encode(csrf)))return reply('Neplatné bezpečnostné overenie. Obnovte formulár a skúste znova.',403);
  if(path==='/admin/courses/save'){
  const id=get('id')||crypto.randomUUID(),title=get('title'),slug=get('slug'),description=get('description'),image=get('image_url'),location=get('location'),price=get('price'),capacity=Number(get('capacity')),status=get('status');
  if(!uuid(id)||!title||title.length>150||/[\r\n]/.test(title)||!location||location.length>250||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)||slug.length>100||description.length>10000||image.length>2000||(image&&!safeImage(image))||!/^\d{1,8}(?:\.\d{1,2})?$/.test(price)||!Number.isInteger(capacity)||capacity<1||capacity>100000||!Object.hasOwn(states,status))return render('Neplatné údaje','<p>Skontrolujte vyplnené polia. <a href="/admin/courses">Späť</a></p>',400);
