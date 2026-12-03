@@ -26,13 +26,7 @@ export default {
  let sql;
  try {
  sql=neon(env.DATABASE_URL_POOLED||env.DATABASE_URL);
- try {
  await sql.query('INSERT INTO public.contact_submissions (id,name,email,subject,message) VALUES ($1,$2,$3,$4,$5)',[id,name.trim(),email.trim(),subject.trim(),message.trim()]);
- } catch (error) {
- if(error.code!=='42P01') throw error;
- await sql.query("CREATE TABLE IF NOT EXISTS public.contact_submissions (\n id UUID PRIMARY KEY,\n created_at TIMESTAMPTZ NOT NULL DEFAULT now(),\n name TEXT NOT NULL,\n email TEXT NOT NULL,\n subject TEXT NOT NULL,\n message TEXT NOT NULL,\n email_status TEXT NOT NULL DEFAULT 'pending' CHECK (email_status IN ('pending','accepted','failed')),\n resend_id TEXT,\n email_error TEXT\n);");
- await sql.query('INSERT INTO public.contact_submissions (id,name,email,subject,message) VALUES ($1,$2,$3,$4,$5)',[id,name.trim(),email.trim(),subject.trim(),message.trim()]);
- }
  } catch(error) {
  console.error('Neon insert failed',{code:error.code||'unknown'});
  return json({error:'Database save failed'},503);
