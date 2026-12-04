@@ -10,8 +10,15 @@
       "/admin",
       "/admin/*",
       "/kurzy",
-      "/kurzy/*"
+      "/kurzy/*",
+      "/media/gallery/*"
     ]
   },
-  "keep_vars": true
+  "keep_vars": true,
+  "r2_buckets": [
+    {
+      "binding": "GALLERY_BUCKET",
+      "bucket_name": "nazov-bucketu"
+    }
+  ]
 }
