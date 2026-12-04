@@ -3,10 +3,12 @@ import { handleAdmin } from './admin.js';
 import { handleCourses } from './courses.js';
 import { galleryPublic } from './gallery.js';
 import { documentDownload } from './documents.js';
+import { sitemap } from './seo.js';
 
 export default {
  async fetch(request, env) {
  const requestPath=new URL(request.url).pathname;
+ if(requestPath==='/sitemap.xml')return sitemap(request,env);
  if(requestPath==='/documents'||requestPath.startsWith('/documents/'))return documentDownload(request,env);
  if(requestPath==='/api/gallery'||requestPath.startsWith('/media/gallery/'))return galleryPublic(request,env);
  if(requestPath==='/admin'||requestPath.startsWith('/admin/')) return handleAdmin(request,env);
