@@ -1,4 +1,4 @@
-import {neon} from '@neondatabase/serverless';
+import {database} from './database.js';
 const actions={
  'POST /admin/courses/save':['course.save','Uloženie kurzu'],
  'POST /admin/courses/delete':['course.delete','Odstránenie alebo archivácia kurzu'],
@@ -14,7 +14,7 @@ const actions={
 };
 const labels=Object.fromEntries(Object.values(actions));
 const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const db=env=>neon(env.AUDIT_DATABASE_URL||env.DATABASE_URL_POOLED||env.DATABASE_URL);
+const db=env=>database(env,'AUDIT');
 export async function audited(request,env,identity,reply,run){
  const path=new URL(request.url).pathname.replace(/\/$/,'');
  const action=actions[request.method+' '+path]?.[0];
