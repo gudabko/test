@@ -42,12 +42,13 @@ export async function courseAdmin(request,env,reply,layout,identity){
  if(!uuid(id)||!title||title.length>150||/[\r\n]/.test(title)||!location||location.length>250||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)||slug.length>100||description.length>10000||image.length>2000||(image&&!safeImage(image))||!/^\d{1,8}(?:\.\d{1,2})?$/.test(price)||!Number.isInteger(capacity)||capacity<1||capacity>100000||!Object.hasOwn(states,status))return render('Neplatné údaje','<p>Skontrolujte vyplnené polia. <a href="/admin/courses">Späť</a></p>',400);
  const starts=await dateValue(sql,get('starts_at')),ends=await dateValue(sql,get('ends_at')),deadline=await dateValue(sql,get('registration_deadline'));
  if(new Date(ends)<new Date(starts)||new Date(deadline)>new Date(starts))return render('Neplatný termín','<p>Koniec musí byť po začiatku a uzávierka najneskôr pri začiatku. <a href="/admin/courses">Späť</a></p>',400);
+ identity.auditTarget?.(id);
  const [r]=await sql.query('SELECT public.save_course($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) AS result',[id,title,slug,description,image,location,starts,ends,deadline,price,capacity,status]);
  if(r.result!=='ok')return render('Kapacita','<p>Kapacitu nemožno znížiť pod počet potvrdených prihlášok. <a href="/admin/courses">Späť</a></p>',409);
  return redirect('/admin/courses');
  }
- if(path==='/admin/courses/delete'&&uuid(get('id'))&&get('confirm')==='yes'){await sql.query('SELECT public.remove_course($1)',[get('id')]);return redirect('/admin/courses');}
- if(path==='/admin/registrations/cancel'&&uuid(get('id'))&&get('confirm')==='yes'){await sql.query('SELECT public.cancel_course_registration($1)',[get('id')]);return redirect('/admin/registrations');}
+ if(path==='/admin/courses/delete'&&uuid(get('id'))&&get('confirm')==='yes'){identity.auditTarget?.(get('id'));await sql.query('SELECT public.remove_course($1)',[get('id')]);return redirect('/admin/courses');}
+ if(path==='/admin/registrations/cancel'&&uuid(get('id'))&&get('confirm')==='yes'){identity.auditTarget?.(get('id'));await sql.query('SELECT public.cancel_course_registration($1)',[get('id')]);return redirect('/admin/registrations');}
  return reply('Neplatná operácia.',400);
  }
  if(request.method!=='GET')return reply('Method not allowed',405);
