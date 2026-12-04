@@ -13,7 +13,8 @@
       "/kurzy/*",
       "/media/gallery/*",
       "/documents",
-      "/documents/*"
+      "/documents/*",
+      "/sitemap.xml"
     ]
   },
   "keep_vars": true,
