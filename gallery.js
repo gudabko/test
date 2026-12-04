@@ -45,7 +45,13 @@ export async function galleryAdmin(request,env,reply,layout){
  const f=data.get('photo');
  if(!(f instanceof File)||!f.size||f.size>max)return fail('Vyberte obrázok do 5 MB.',413);
  const content=new Uint8Array(await f.arrayBuffer()),ext=imageType(content);
- if(!ext)return fail('Súbor nemá platnú hlavičku JPG, PNG, WebP alebo GIF.',415);
+ if(!ext){
+ const header=Array.from(content.subarray(0,16),b=>b.toString(16).padStart(2,'0')).join(' ');
+ const brand=String.fromCharCode(...content.subarray(8,12));
+ const isHeif=String.fromCharCode(...content.subarray(4,8))==='ftyp'&&['heic','heix','hevc','hevx','mif1','msf1','avif','avis'].includes(brand);
+ console.warn('Gallery format rejected',{size:content.length,mime:f.type,header});
+ return fail((isHeif?'Súbor je HEIC/HEIF alebo AVIF. Exportujte ho ako JPG alebo WebP.':'Súbor nemá platnú hlavičku JPG, PNG, WebP alebo GIF.')+' Prijatá veľkosť: '+content.length+' B; MIME: '+(f.type||'nezadaný')+'; hlavička: '+header,415);
+ }
  const key='gallery/'+crypto.randomUUID()+'.'+ext,link='/media/'+key;
  await env.GALLERY_BUCKET.put(key,content,{httpMetadata:{contentType:types[ext]}});
  try{await sql.query('INSERT INTO public.gallery_images(image_url) VALUES ($1)',[link]);}
