@@ -22,5 +22,8 @@
       "binding": "GALLERY_BUCKET",
       "bucket_name": "nazov-bucketu"
     }
-  ]
+  ],
+  "ai": {
+    "binding": "AI"
+  }
 }
