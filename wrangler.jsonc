@@ -21,6 +21,10 @@
     {
       "binding": "GALLERY_BUCKET",
       "bucket_name": "nazov-bucketu"
+    },
+    {
+      "binding": "DOCUMENTS_BUCKET",
+      "bucket_name": "demoweb-documents-private"
     }
   ],
   "ai": {
