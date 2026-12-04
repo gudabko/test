@@ -1,5 +1,4 @@
-import { neon } from '@neondatabase/serverless';
-export const db=env=>neon(env.DATABASE_URL_POOLED||env.DATABASE_URL);
+import { database } from './database.js';
 export const escapeHtml=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const fmtDate=v=>new Intl.DateTimeFormat('sk-SK',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Bratislava'}).format(new Date(v));
 const e=escapeHtml;
@@ -11,8 +10,9 @@ const html=(title,body,status=200)=>new Response('<!doctype html><html lang="sk"
 export function safeImage(v){try{const u=new URL(v);return u.protocol==='https:'?u.href:'';}catch{return '';}}
 export function courseCard(c){const image=safeImage(c.image_url);const open=Number(c.free_places)>0&&new Date(c.starts_at)>new Date()&&new Date(c.registration_deadline)>=new Date();return '<article class="card">'+(image?'<img loading="lazy" src="'+e(image)+'" alt="">':'')+'<h3>'+e(c.title)+'</h3><p class="description">'+e(c.description.slice(0,240))+'</p><p>'+e(fmtDate(c.starts_at))+' · '+e(c.location)+'</p><p><strong>'+e(Number(c.price).toFixed(2))+' €</strong> · Voľné miesta: '+e(c.free_places)+' / '+e(c.capacity)+'</p>'+(open?'<a class="btn" href="/kurzy/'+e(c.slug)+'">Prihlásiť sa</a>':'<strong>'+ (Number(c.free_places)===0?'Obsadené':'Prihlasovanie ukončené')+'</strong>')+'</article>';}
 export async function handleCourses(request,env){
- const url=new URL(request.url),path=url.pathname,sql=db(env);
+ const url=new URL(request.url),path=url.pathname;
  try{
+ const sql=database(env,path==='/api/registrations'?'REGISTRATION':'PUBLIC');
  if(path==='/api/registrations'){
  if(request.method!=='POST')return json({error:'Method not allowed'},405);
  if(request.headers.get('Origin')!==url.origin)return json({error:'Forbidden'},403);
@@ -30,22 +30,22 @@ export async function handleCourses(request,env){
  if(r.result!=='ok')return json({error:({closed:'Prihlasovanie je ukončené.',duplicate:'Tento e-mail už je prihlásený.',full:'Kurz je obsadený.'})[r.result]||'Registrácia zlyhala.'},409);
  let accepted=false, resendId=null,error='Chýba konfigurácia e-mailu';
  try{
- const [c]=await sql.query('SELECT title,starts_at,location,price FROM public.courses WHERE id=$1',[d.course_id]);
+ const [c]=await sql.query('SELECT title,starts_at,location,price FROM public.public_active_courses WHERE id=$1',[d.course_id]);
  if(env.RESEND_API_KEY){
  const res=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json','Idempotency-Key':'course/'+id},body:JSON.stringify({from:env.CONTACT_FROM||'Web <kontakt@demoweb.demokodika.party>',to:[d.email.trim()],subject:'Potvrdenie prihlásenia – '+c.title,text:'Dobrý deň, '+d.first_name.trim()+',\n\nVaše miesto je rezervované.\nKurz: '+c.title+'\nTermín: '+fmtDate(c.starts_at)+'\nMiesto: '+c.location+'\nCena: '+c.price+' EUR\nČíslo registrácie: '+id+'\n\nTím Studio'})});
  const result=await res.json().catch(()=>({}));accepted=res.ok;resendId=accepted?result.id||null:null;error=accepted?null:'Resend HTTP '+res.status;
  }
  if(env.RESEND_API_KEY&&env.CONTACT_TO){try{await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json','Idempotency-Key':'course-admin/'+id},body:JSON.stringify({from:env.CONTACT_FROM||'Web <kontakt@demoweb.demokodika.party>',to:[env.CONTACT_TO],subject:'Nová prihláška – '+c.title,text:'Nová prihláška: '+id+'\nPrehľad: https://demoweb.demokodika.party/admin/registrations'})});}catch{}}
  }catch{error='E-mailová požiadavka zlyhala';}
- try{await sql.query('UPDATE public.course_registrations SET confirmation_email_status=$1,resend_id=$2,email_error=$3 WHERE id=$4',[accepted?'accepted':'failed',resendId,error,id]);}catch(err){console.error('Registration email status update failed',err.code);}
+ try{await sql.query('SELECT public.set_registration_email_status($4,$1,$2,$3)',[accepted?'accepted':'failed',resendId,error,id]);}catch(err){console.error('Registration email status update failed',err.code);}
  return json({ok:true,id,emailSent:accepted},201);
  }
  if(request.method!=='GET')return json({error:'Method not allowed'},405);
- if(path==='/api/courses'){const rows=await sql.query('SELECT '+publicFields+' FROM public.course_availability WHERE '+current+' ORDER BY starts_at,id LIMIT 100');return json({courses:rows});}
- if(path==='/kurzy'||path==='/kurzy/'){const rows=await sql.query('SELECT '+publicFields+' FROM public.course_availability WHERE '+current+' ORDER BY starts_at,id');return html('Aktuálne kurzy','<h1>Aktuálne kurzy</h1><div class="cards">'+(rows.map(courseCard).join('')||'<p>Momentálne nemáme aktuálne kurzy.</p>')+'</div>');}
+ if(path==='/api/courses'){const rows=await sql.query('SELECT '+publicFields+' FROM public.public_active_courses WHERE '+current+' ORDER BY starts_at,id LIMIT 100');return json({courses:rows});}
+ if(path==='/kurzy'||path==='/kurzy/'){const rows=await sql.query('SELECT '+publicFields+' FROM public.public_active_courses WHERE '+current+' ORDER BY starts_at,id');return html('Aktuálne kurzy','<h1>Aktuálne kurzy</h1><div class="cards">'+(rows.map(courseCard).join('')||'<p>Momentálne nemáme aktuálne kurzy.</p>')+'</div>');}
  const match=/^\/(?:kurzy|api\/courses)\/([a-z0-9-]+)\/?$/.exec(path);
  if(!match)return json({error:'Not found'},404);
- const [c]=await sql.query('SELECT '+publicFields+' FROM public.course_availability WHERE '+current+' AND slug=$1',[match[1]]);
+ const [c]=await sql.query('SELECT '+publicFields+' FROM public.public_active_courses WHERE '+current+' AND slug=$1',[match[1]]);
  if(!c)return html('Kurz nenájdený','<h1>Kurz nie je dostupný.</h1><a href="/kurzy">Všetky kurzy</a>',404);
  if(path.startsWith('/api/'))return json({course:c});
  const open=Number(c.free_places)>0&&new Date(c.starts_at)>new Date()&&new Date(c.registration_deadline)>=new Date();
