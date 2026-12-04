@@ -63,10 +63,12 @@ export async function documentAdmin(request,env,reply,layout,identity){
  const f=data.get('pdf');if(!(f instanceof File)||!f.size||f.size>MAX)return fail('Vyberte PDF do 20 MiB.',413);
  const content=new Uint8Array(await f.arrayBuffer());if(!isPdf(content))return fail('Povolené sú len PDF dokumenty s platnou hlavičkou a koncom súboru.',415);
  const id=crypto.randomUUID();
+ identity.auditTarget?.(id);
  await env.GALLERY_BUCKET.put(keyFor(id),content,{httpMetadata:{contentType:'application/pdf'},customMetadata:{filename:filename(f.name)}});
  return reply(null,303,{Location:'/admin/documents'});
  }
  const id=data.get('id');if(typeof id!=='string'||!idPattern.test(id))return fail('Neplatný dokument.');
+ identity.auditTarget?.(id);
  if(path==='/admin/documents/share'){
  const secret=signingSecret(env);if(!secret)return fail('Nastavte Secret DOCUMENT_SIGNING_KEY (min. 32 znakov).',503);
  const obj=await env.GALLERY_BUCKET.head(keyFor(id));if(!obj)return fail('Dokument neexistuje.',404);
@@ -80,6 +82,7 @@ export async function documentAdmin(request,env,reply,layout,identity){
  if(request.method!=='GET'&&request.method!=='HEAD')return fail('Nepovolená metóda.',405);
  if(path==='/admin/documents/download'){
  const id=url.searchParams.get('id');if(!idPattern.test(id||''))return fail('Neplatný dokument.');
+ identity.auditTarget?.(id);
  return await streamDocument(request,env,id);
  }
  if(request.method==='HEAD')return reply(null);
