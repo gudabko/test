@@ -1,4 +1,4 @@
-import { neon } from '@neondatabase/serverless';
+import { database } from './database.js';
 import { handleAdmin } from './admin.js';
 import { handleCourses } from './courses.js';
 import { galleryPublic } from './gallery.js';
@@ -28,7 +28,7 @@ export default {
  if(request.method==='OPTIONS') return new Response(null,{status:204,headers:cors});
  if(request.method==='GET') return json({siteKey:env.TURNSTILE_SITE_KEY||''});
  if(request.method!=='POST') return json({error:'Method not allowed'},405);
- if(!env.TURNSTILE_SECRET_KEY||!env.TURNSTILE_SITE_KEY||!(env.DATABASE_URL_POOLED||env.DATABASE_URL)) return json({error:'Form not configured'},503);
+ if(!env.TURNSTILE_SECRET_KEY||!env.TURNSTILE_SITE_KEY||!env.CONTACT_DATABASE_URL) return json({error:'Form not configured'},503);
  try {
  const raw=await request.text(); if(raw.length>16000) return json({error:'Too large'},413);
  const data=JSON.parse(raw);
@@ -45,7 +45,7 @@ export default {
  const id=crypto.randomUUID();
  let sql;
  try {
- sql=neon(env.DATABASE_URL_POOLED||env.DATABASE_URL);
+ sql=database(env,'CONTACT');
  await sql.query('INSERT INTO public.contact_submissions (id,name,first_name,last_name,email,subject,message) VALUES ($1,$2,$3,$4,$5,$6,$7)',[id,name,firstName.trim(),lastName.trim()||null,email.trim(),subject.trim(),message.trim()]);
  } catch(error) {
  console.error('Neon insert failed',{code:error.code||'unknown'});
@@ -60,7 +60,7 @@ export default {
  else {emailError='Resend HTTP '+result.status;console.error('Resend rejected email',{status:result.status});}
  }catch{emailError='Resend request failed';}
  }
- try{await sql.query('UPDATE public.contact_submissions SET email_status=$1,resend_id=$2,email_error=$3 WHERE id=$4',[emailStatus,resendId,emailError,id]);}
+ try{await sql.query('SELECT public.set_contact_email_status($4,$1,$2,$3)',[emailStatus,resendId,emailError,id]);}
  catch(error){console.error('Neon status update failed',{code:error.code||'unknown'});}
  return json({ok:true,saved:true,emailSent:emailStatus==='accepted'});
  } catch {return json({error:'Request failed'},400);}
