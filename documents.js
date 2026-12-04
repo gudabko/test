@@ -42,13 +42,13 @@ export async function documentDownload(request,env){
  if(expiry<=now||expiry>now+86400)return deny();
  try{if(!await verify(secret,payload(url.origin,match[1],exp),sig))return deny();return await streamDocument(request,env,match[1]);}catch{console.error('Document download failed');return deny(503);}
 }
-export async function documentAdmin(request,env,reply,layout){
+export async function documentAdmin(request,env,reply,layout,identity){
  const url=new URL(request.url),path=url.pathname.replace(/\/$/,'');
  const render=(body,status=200)=>reply(layout('Dokumenty',body,path),status,{'Referrer-Policy':'no-referrer'});
  const fail=(msg,status=400)=>render('<p>'+esc(msg)+'</p><p><a href="/admin/documents">Späť na dokumenty</a></p>',status);
  if(!env.GALLERY_BUCKET)return fail('R2 binding GALLERY_BUCKET nie je nastavený.',503);
  try{
- const token=await hmac(env.ADMIN_PASSWORD,csrfText(url.origin));
+ const token=await hmac(identity.csrfKey,csrfText(url.origin));
  const hidden='<input type="hidden" name="csrf" value="'+token+'">';
  if(request.method==='POST'){
  const origin=request.headers.get('Origin'),site=request.headers.get('Sec-Fetch-Site');
@@ -58,7 +58,7 @@ export async function documentAdmin(request,env,reply,layout){
  if(upload?!ct.startsWith('multipart/form-data;'):!ct.startsWith('application/x-www-form-urlencoded'))return fail('Neplatný formulár.');
  const bytes=await bounded(request,upload?MAX+65536:8192);if(!bytes)return fail('Súbor alebo požiadavka je príliš veľká.',413);
  const data=upload?await new Response(bytes,{headers:{'Content-Type':ct}}).formData():new URLSearchParams(new TextDecoder().decode(bytes));
- if(!await verify(env.ADMIN_PASSWORD,csrfText(url.origin),data.get('csrf')))return fail('Neplatné bezpečnostné overenie. Otvorte nový formulár.',403);
+ if(!await verify(identity.csrfKey,csrfText(url.origin),data.get('csrf')))return fail('Neplatné bezpečnostné overenie. Otvorte nový formulár.',403);
  if(upload){
  const f=data.get('pdf');if(!(f instanceof File)||!f.size||f.size>MAX)return fail('Vyberte PDF do 20 MiB.',413);
  const content=new Uint8Array(await f.arrayBuffer());if(!isPdf(content))return fail('Povolené sú len PDF dokumenty s platnou hlavičkou a koncom súboru.',415);
