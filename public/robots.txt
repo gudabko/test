@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /admin
+Disallow: /documents
+
+Sitemap: https://demoweb.demokodika.party/sitemap.xml
