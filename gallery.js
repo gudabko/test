@@ -1,5 +1,4 @@
-import { neon } from '@neondatabase/serverless';
-const db=env=>neon(env.DATABASE_URL_POOLED||env.DATABASE_URL);
+import { database } from './database.js';
 const max=5*1024*1024;
 const pattern=/^\/media\/gallery\/[0-9a-f-]{36}\.(jpg|png|webp|gif)$/;
 const types={jpg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif'};
@@ -30,7 +29,7 @@ export async function galleryAdmin(request,env,reply,layout,identity){
  const fail=(msg,status=400)=>render('<p>'+e(msg)+'</p><p><a href="/admin/gallery">Späť do galérie</a></p>',status);
  if(!env.GALLERY_BUCKET)return fail('R2 binding GALLERY_BUCKET nie je nastavený.',503);
  try{
- const sql=db(env),token=await csrf(identity.csrfKey,url.origin);
+ const sql=database(env,'ADMIN'),token=await csrf(identity.csrfKey,url.origin);
  if(request.method==='POST'){
  const origin=request.headers.get('Origin'),site=request.headers.get('Sec-Fetch-Site');
  if((origin&&origin!=='null'&&origin!==url.origin)||(site&&site!=='same-origin'&&site!=='none'))return fail('Zakázaná požiadavka.',403);
@@ -84,13 +83,13 @@ export async function galleryPublic(request,env){
  try{
  if(path==='/api/gallery'){
  const p=Math.max(1,Math.min(100000,parseInt(new URL(request.url).searchParams.get('page')||'1',10)||1));
- const rows=await db(env).query('SELECT image_url FROM public.gallery_images ORDER BY created_at DESC,image_url LIMIT 31 OFFSET $1',[(p-1)*30]);
+ const rows=await database(env,'PUBLIC').query('SELECT image_url FROM public.gallery_images ORDER BY created_at DESC,image_url LIMIT 31 OFFSET $1',[(p-1)*30]);
  if(request.headers.get('Origin')==='https://gudabko.github.io'){headers['Access-Control-Allow-Origin']='https://gudabko.github.io';headers.Vary='Origin';}
  return Response.json({images:rows.slice(0,30).filter(r=>pattern.test(r.image_url)).map(r=>r.image_url),hasMore:rows.length>30},{headers});
  }
  if(!pattern.test(path))return new Response(null,{status:404,headers});
  if(!env.GALLERY_BUCKET)return new Response(null,{status:503,headers});
- const rows=await db(env).query('SELECT 1 FROM public.gallery_images WHERE image_url=$1',[path]);
+ const rows=await database(env,'PUBLIC').query('SELECT 1 FROM public.gallery_images WHERE image_url=$1',[path]);
  if(!rows.length)return new Response(null,{status:404,headers});
  const key=path.slice('/media/'.length),obj=request.method==='HEAD'?await env.GALLERY_BUCKET.head(key):await env.GALLERY_BUCKET.get(key);
  if(!obj)return new Response(null,{status:404,headers});
