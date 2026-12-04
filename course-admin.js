@@ -1,4 +1,5 @@
-import {db,escapeHtml as e,fmtDate,uuid,safeImage} from './courses.js';
+import {escapeHtml as e,fmtDate,uuid,safeImage} from './courses.js';
+import {database} from './database.js';
 const states={draft:'Koncept',active:'Aktívny',cancelled:'Zrušený',archived:'Archivovaný'};
 const field=(label,name,value='',type='text',extra='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+e(value)+'" '+extra+'></label>';
 const localDate=v=>{if(!v)return '';const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Bratislava',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(v));const o=Object.fromEntries(p.map(x=>[x.type,x.value]));return o.year+'-'+o.month+'-'+o.day+'T'+o.hour+':'+o.minute;};
@@ -13,12 +14,12 @@ async function csrfToken(password,origin){
 const csvCell=v=>{let s=String(v??'');if(/^[\s]*[=+@-]|^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
 export async function courseAdmin(request,env,reply,layout,identity){
  const url=new URL(request.url),path=url.pathname.replace(/\/$/,'');
- const sql=db(env);
  const csrf=await csrfToken(identity.csrfKey,url.origin);
  const form=(action,body)=>'<form method="post" action="'+action+'">'+hidden('csrf',csrf)+body+'</form>';
  const render=(title,body,status=200)=>reply(layout(title,body,path),status);
  const redirect=path=>reply(null,303,{Location:path});
  try{
+ const sql=database(env,'ADMIN');
  if(request.method==='POST'){
  const origin=request.headers.get('Origin');
  const site=request.headers.get('Sec-Fetch-Site');
