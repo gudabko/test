@@ -45,7 +45,7 @@ export async function galleryAdmin(request,env,reply,layout){
  const f=data.get('photo');
  if(!(f instanceof File)||!f.size||f.size>max)return fail('Vyberte obrázok do 5 MB.',413);
  const content=new Uint8Array(await f.arrayBuffer()),ext=imageType(content);
- if(!ext||f.type!==types[ext])return fail('Povolené sú len obrázky JPG, PNG, WebP a GIF.',415);
+ if(!ext)return fail('Súbor nemá platnú hlavičku JPG, PNG, WebP alebo GIF.',415);
  const key='gallery/'+crypto.randomUUID()+'.'+ext,link='/media/'+key;
  await env.GALLERY_BUCKET.put(key,content,{httpMetadata:{contentType:types[ext]}});
  try{await sql.query('INSERT INTO public.gallery_images(image_url) VALUES ($1)',[link]);}
