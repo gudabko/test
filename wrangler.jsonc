@@ -11,7 +11,9 @@
       "/admin/*",
       "/kurzy",
       "/kurzy/*",
-      "/media/gallery/*"
+      "/media/gallery/*",
+      "/documents",
+      "/documents/*"
     ]
   },
   "keep_vars": true,
