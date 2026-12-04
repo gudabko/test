@@ -19,7 +19,8 @@ BEGIN
    RAISE EXCEPTION 'Runtime role must not own application objects: %',n;
   END IF;
  END LOOP;
-END $$;
+ EXECUTE format('GRANT CONNECT ON DATABASE %I TO demoweb_public,demoweb_contact,demoweb_registration,demoweb_admin,demoweb_audit',current_database());
+END $;
 
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 REVOKE ALL ON SCHEMA public FROM demoweb_public,demoweb_contact,demoweb_registration,demoweb_admin,demoweb_audit;
