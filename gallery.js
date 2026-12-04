@@ -53,6 +53,7 @@ export async function galleryAdmin(request,env,reply,layout,identity){
  return fail((isHeif?'Súbor je HEIC/HEIF alebo AVIF. Exportujte ho ako JPG alebo WebP.':'Súbor nemá platnú hlavičku JPG, PNG, WebP alebo GIF.')+' Prijatá veľkosť: '+content.length+' B; MIME: '+(f.type||'nezadaný')+'; hlavička: '+header,415);
  }
  const key='gallery/'+crypto.randomUUID()+'.'+ext,link='/media/'+key;
+ identity.auditTarget?.(key.slice('gallery/'.length).split('.')[0]);
  await env.GALLERY_BUCKET.put(key,content,{httpMetadata:{contentType:types[ext]}});
  try{await sql.query('INSERT INTO public.gallery_images(image_url) VALUES ($1)',[link]);}
  catch(err){console.error('Gallery DB insert failed',err.code||'unknown');throw err;}
@@ -60,6 +61,7 @@ export async function galleryAdmin(request,env,reply,layout,identity){
  }
  if(path==='/admin/gallery/delete'){
  const link=data.get('image_url');if(typeof link!=='string'||!pattern.test(link))return fail('Neplatný obrázok.');
+ identity.auditTarget?.(link.slice('/media/gallery/'.length).split('.')[0]);
  const rows=await sql.query('DELETE FROM public.gallery_images WHERE image_url=$1 RETURNING image_url',[link]);
  if(rows.length){try{await env.GALLERY_BUCKET.delete(link.slice('/media/'.length));}catch{console.error('Gallery R2 cleanup failed');return fail('Fotka je odstránená z galérie, ale súbor v R2 sa nepodarilo vymazať.',503);}}
  return reply(null,303,{Location:'/admin/gallery'});
