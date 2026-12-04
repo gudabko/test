@@ -1,4 +1,4 @@
-import { neon } from '@neondatabase/serverless';
+import { database } from './database.js';
 import { courseAdmin } from './course-admin.js';
 import { galleryAdmin } from './gallery.js';
 import { documentAdmin } from './documents.js';
@@ -50,7 +50,7 @@ async function summarizeContacts(request,env,identity,layout){
  if(!/^[a-f0-9]{64}$/.test(token)||!crypto.subtle.timingSafeEqual(new TextEncoder().encode(token),new TextEncoder().encode(expected)))return render('<p>Neplatné bezpečnostné overenie. Obnovte formulár.</p>',403);
  if(!env.AI)return render('<p>Workers AI binding AI nie je nastavený.</p>',503);
  try{
- const sql=neon(env.DATABASE_URL_POOLED||env.DATABASE_URL);
+ const sql=database(env,'ADMIN');
  const rows=await sql.query("SELECT subject,message FROM public.contact_submissions_view WHERE created_at >= now() - interval '168 hours' AND created_at <= now() ORDER BY created_at DESC,id DESC LIMIT 101");
  if(!rows.length)return render('<p>Za posledných 7 dní neboli prijaté žiadne správy.</p>');
  const redact=v=>String(v??'').replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,'[e-mail]');
@@ -82,7 +82,7 @@ export async function handleAdmin(request,env){
  if(!/^[1-9][0-9]{0,5}$/.test(param))return reply('Neplatná strana.',400);
  const pageNumber=Number(param),limit=25;
  try{
- const sql=neon(env.DATABASE_URL_POOLED||env.DATABASE_URL);
+ const sql=database(env,'ADMIN');
  const rows=await sql.query('SELECT created_at, first_name, last_name, email, subject, message, email_status, email_error FROM public.contact_submissions_view ORDER BY created_at DESC, id DESC LIMIT $1 OFFSET $2',[limit+1,(pageNumber-1)*limit]);
  return reply(page(rows.slice(0,limit),pageNumber,rows.length>limit,identity.email,await summaryToken(identity)));
  }catch(error){console.error('Admin contact query failed',{code:error.code||'unknown'});return reply('Databáza je dočasne nedostupná.',503);}
