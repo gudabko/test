@@ -33,7 +33,7 @@ function page(rows,pageNumber,hasNext,email){
 }
 export async function handleAdmin(request,env){
  const identity=await accessIdentity(request,env);
- if(identity.status!==200)return reply(identity.status===503?'Cloudflare Access nie je nakonfigurovaný.':'Prístup zamietnutý. Vyžaduje sa platné prihlásenie cez Cloudflare Access.',identity.status);
+ if(identity.status!==200)return reply(identity.status===503?'Cloudflare Access nie je nakonfigurovaný.':'Prístup zamietnutý. '+esc(identity.reason||'Vyžaduje sa platné prihlásenie cez Cloudflare Access.'),identity.status);
  const userLayout=(title,body,path)=>layout(title,body,path,identity.email);
  const route=new URL(request.url).pathname;
  if(route==='/admin/documents'||route.startsWith('/admin/documents/'))return documentAdmin(request,env,reply,userLayout,identity);
