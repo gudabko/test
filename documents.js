@@ -1,3 +1,4 @@
+import { sanitizePdf } from './pdf-security.js';
 const MAX=20*1024*1024;
 const prefix='documents/';
 const idPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -62,9 +63,11 @@ export async function documentAdmin(request,env,reply,layout,identity){
  if(upload){
  const f=data.get('pdf');if(!(f instanceof File)||!f.size||f.size>MAX)return fail('Vyberte PDF do 20 MiB.',413);
  const content=new Uint8Array(await f.arrayBuffer());if(!isPdf(content))return fail('Povolené sú len PDF dokumenty s platnou hlavičkou a koncom súboru.',415);
+ const checked=await sanitizePdf(content,MAX);
+ if(!checked.ok)return fail(checked.reason,422);
  const id=crypto.randomUUID();
  identity.auditTarget?.(id);
- await env.GALLERY_BUCKET.put(keyFor(id),content,{httpMetadata:{contentType:'application/pdf'},customMetadata:{filename:filename(f.name)}});
+ await env.GALLERY_BUCKET.put(keyFor(id),checked.bytes,{httpMetadata:{contentType:'application/pdf'},customMetadata:{filename:filename(f.name),pdfCheck:'static-v1'}});
  return reply(null,303,{Location:'/admin/documents'});
  }
  const id=data.get('id');if(typeof id!=='string'||!idPattern.test(id))return fail('Neplatný dokument.');
@@ -96,9 +99,9 @@ export async function documentAdmin(request,env,reply,layout,identity){
  const list=await env.GALLERY_BUCKET.list({prefix,limit:50,include:['customMetadata'],...(cursor?{cursor}:{})});
  const rows=list.objects.filter(o=>validKey(o.key)).map(o=>{
  const id=o.key.slice(prefix.length,-4);
- return '<tr><td>'+esc(o.customMetadata?.filename||'Dokument.pdf')+'</td><td>'+esc(size(o.size))+'</td><td>'+esc(date(o.uploaded))+'</td><td><a href="/admin/documents/download?id='+id+'">Stiahnuť</a><form method="post" action="/admin/documents/share" style="padding:6px 0">'+hidden+'<input type="hidden" name="id" value="'+id+'"><button '+(signingSecret(env)?'':'disabled')+'>Zdieľať na 24 hodín</button></form><a href="/admin/documents/delete?id='+id+'">Odstrániť</a></td></tr>';
+ return '<tr><td>'+esc(o.customMetadata?.filename||'Dokument.pdf')+'</td><td>'+esc(size(o.size))+'</td><td>'+esc(date(o.uploaded))+'</td><td>'+ (o.customMetadata?.pdfCheck==='static-v1'?'Statická kontrola':'Starší – nekontrolované')+'</td><td><a href="/admin/documents/download?id='+id+'">Stiahnuť</a><form method="post" action="/admin/documents/share" style="padding:6px 0">'+hidden+'<input type="hidden" name="id" value="'+id+'"><button '+(signingSecret(env)?'':'disabled')+'>Zdieľať na 24 hodín</button></form><a href="/admin/documents/delete?id='+id+'">Odstrániť</a></td></tr>';
  }).join('');
  const warning=signingSecret(env)?'':'<p>Na zdieľanie nastavte Secret DOCUMENT_SIGNING_KEY (min. 32 znakov).</p>';
- return render('<p>Privátne PDF dokumenty v R2. Na verejnej stránke sa nezobrazujú.</p>'+warning+'<form method="post" action="/admin/documents/upload" enctype="multipart/form-data">'+hidden+'<label>PDF dokument (max. 20 MiB)<input type="file" name="pdf" accept=".pdf,application/pdf" required></label><button>Nahrať PDF</button></form><h2>Dokumenty</h2><div class="panel"><table><thead><tr><th>Názov</th><th>Veľkosť</th><th>Nahraté</th><th>Akcie</th></tr></thead><tbody>'+rows+'</tbody></table>'+(rows?'':'<p class="empty">Zatiaľ žiadne dokumenty.</p>')+'</div><p>'+(cursor?'<a href="/admin/documents">Prvá strana</a> · ':'')+(list.truncated?'<a href="?cursor='+esc(encodeURIComponent(list.cursor))+'">Nasledujúca strana</a>':'')+'</p>');
+ return render('<p>Privátne PDF dokumenty v R2. Na verejnej stránke sa nezobrazujú.</p>'+warning+'<form method="post" action="/admin/documents/upload" enctype="multipart/form-data">'+hidden+'<label>Statické PDF (max. 20 MiB; bez formulárov, odkazov a aktívneho obsahu)<input type="file" name="pdf" accept=".pdf,application/pdf" required></label><button>Nahrať PDF</button></form><h2>Dokumenty</h2><div class="panel"><table><thead><tr><th>Názov</th><th>Veľkosť</th><th>Nahraté</th><th>Kontrola PDF</th><th>Akcie</th></tr></thead><tbody>'+rows+'</tbody></table>'+(rows?'':'<p class="empty">Zatiaľ žiadne dokumenty.</p>')+'</div><p>'+(cursor?'<a href="/admin/documents">Prvá strana</a> · ':'')+(list.truncated?'<a href="?cursor='+esc(encodeURIComponent(list.cursor))+'">Nasledujúca strana</a>':'')+'</p>');
  }catch{console.error('Documents admin failed');return fail('Operácia zlyhala. Skontrolujte R2.',503);}
 }
