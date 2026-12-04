@@ -24,13 +24,13 @@ async function boundedBody(request,limit){
  finally{reader.releaseLock();}
  const out=new Uint8Array(total);let offset=0;for(const chunk of chunks){out.set(chunk,offset);offset+=chunk.length;}return out;
 }
-export async function galleryAdmin(request,env,reply,layout){
+export async function galleryAdmin(request,env,reply,layout,identity){
  const url=new URL(request.url),path=url.pathname.replace(/\/$/,'');
  const render=(body,status=200)=>reply(layout('Galéria',body,path),status);
  const fail=(msg,status=400)=>render('<p>'+e(msg)+'</p><p><a href="/admin/gallery">Späť do galérie</a></p>',status);
  if(!env.GALLERY_BUCKET)return fail('R2 binding GALLERY_BUCKET nie je nastavený.',503);
  try{
- const sql=db(env),token=await csrf(env.ADMIN_PASSWORD,url.origin);
+ const sql=db(env),token=await csrf(identity.csrfKey,url.origin);
  if(request.method==='POST'){
  const origin=request.headers.get('Origin'),site=request.headers.get('Sec-Fetch-Site');
  if((origin&&origin!=='null'&&origin!==url.origin)||(site&&site!=='same-origin'&&site!=='none'))return fail('Zakázaná požiadavka.',403);
