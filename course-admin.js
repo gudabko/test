@@ -11,10 +11,10 @@ async function csrfToken(password,origin){
  return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
 }
 const csvCell=v=>{let s=String(v??'');if(/^[\s]*[=+@-]|^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
-export async function courseAdmin(request,env,reply,layout){
+export async function courseAdmin(request,env,reply,layout,identity){
  const url=new URL(request.url),path=url.pathname.replace(/\/$/,'');
  const sql=db(env);
- const csrf=await csrfToken(env.ADMIN_PASSWORD,url.origin);
+ const csrf=await csrfToken(identity.csrfKey,url.origin);
  const form=(action,body)=>'<form method="post" action="'+action+'">'+hidden('csrf',csrf)+body+'</form>';
  const render=(title,body,status=200)=>reply(layout(title,body,path),status);
  const redirect=path=>reply(null,303,{Location:path});
@@ -34,7 +34,7 @@ export async function courseAdmin(request,env,reply,layout){
  if(!supplied)return csrfFailure('missing');
  if(!/^[a-f0-9]{64}$/.test(supplied))return csrfFailure('invalid-format');
  const enc=new TextEncoder();
- const key=await crypto.subtle.importKey('raw',enc.encode(env.ADMIN_PASSWORD),{name:'HMAC',hash:'SHA-256'},false,['verify']);
+ const key=await crypto.subtle.importKey('raw',enc.encode(identity.csrfKey),{name:'HMAC',hash:'SHA-256'},false,['verify']);
  const signature=Uint8Array.from(supplied.match(/.{2}/g),h=>parseInt(h,16));
  if(!await crypto.subtle.verify('HMAC',key,signature,enc.encode('studio-admin-csrf-v1:'+url.origin)))return csrfFailure('mismatch');
  if(path==='/admin/courses/save'){
