@@ -2,10 +2,12 @@ import { neon } from '@neondatabase/serverless';
 import { handleAdmin } from './admin.js';
 import { handleCourses } from './courses.js';
 import { galleryPublic } from './gallery.js';
+import { documentDownload } from './documents.js';
 
 export default {
  async fetch(request, env) {
  const requestPath=new URL(request.url).pathname;
+ if(requestPath==='/documents'||requestPath.startsWith('/documents/'))return documentDownload(request,env);
  if(requestPath==='/api/gallery'||requestPath.startsWith('/media/gallery/'))return galleryPublic(request,env);
  if(requestPath==='/admin'||requestPath.startsWith('/admin/')) return handleAdmin(request,env);
  if(requestPath==='/kurzy'||requestPath.startsWith('/kurzy/')||requestPath==='/api/courses'||requestPath.startsWith('/api/courses/')||requestPath==='/api/registrations'){
